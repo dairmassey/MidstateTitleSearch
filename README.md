@@ -1,6 +1,20 @@
 # Midstate Title Search
 
-A client-side React search for `examinees_all.csv`, built with the real [Astryx](https://astryx.atmeta.com/) component library and its neutral theme. Search data never leaves the browser.
+A client-side React search for the Midstate Title records, built with the [Astryx](https://astryx.atmeta.com/) component library and its neutral theme.
+
+## Password protection
+
+The records are published only as `data/records.enc`, encrypted (AES-256-GCM, key from the password with PBKDF2-SHA256, 600,000 rounds). The page asks for the password and decrypts in the browser tab. The plain CSV, the wiki pages and the source PDFs are git-ignored and stay on this computer.
+
+To create or refresh the encrypted file after the wiki changes:
+
+```sh
+npm run encrypt
+```
+
+It asks for the password twice and nothing is saved. Commit `data/records.enc` and push. To change the password, run it again with the new one.
+
+The encrypted file is downloadable by anyone, so the protection is only as strong as the password: use four or more random words. Anyone you give the password to can read all records.
 
 ## Run locally
 
@@ -8,6 +22,7 @@ Install dependencies and start Vite:
 
 ```sh
 npm install
+npm run encrypt   # once, to create data/records.enc
 npm run dev
 ```
 

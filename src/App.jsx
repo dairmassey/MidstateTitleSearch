@@ -15,7 +15,8 @@ import {Badge} from '@astryxdesign/core/Badge';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Table, proportional} from '@astryxdesign/core/Table';
 import {useAnnounce} from '@astryxdesign/core/hooks';
-import csvUrl from '../examinees_all.csv?url';
+import dataUrl from '../data/records.enc?url';
+import {decryptRecords} from './decrypt.js';
 import {
   formatDate,
   hasExactName,
@@ -68,14 +69,19 @@ export function App() {
   const [query, setQuery] = useState(initialQuery.trim());
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [envelope, setEnvelope] = useState(null);
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [password, setPassword] = useState('');
+  const [isUnlocking, setIsUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
   const announce = useAnnounce();
 
   useEffect(() => {
-    async function loadRecords() {
+    async function loadEnvelope() {
       try {
-        const response = await fetch(csvUrl);
-        if (!response.ok) throw new Error(`CSV request failed: ${response.status}`);
-        setRecords(parseCSV(await response.text()));
+        const response = await fetch(dataUrl);
+        if (!response.ok) throw new Error(`Data request failed: ${response.status}`);
+        setEnvelope(await response.json());
       } catch (loadError) {
         console.error(loadError);
         setError('The title record file could not be loaded.');
@@ -84,8 +90,23 @@ export function App() {
       }
     }
 
-    loadRecords();
+    loadEnvelope();
   }, []);
+
+  async function unlock() {
+    if (!password || !envelope) return;
+    setIsUnlocking(true);
+    setUnlockError('');
+    try {
+      setRecords(parseCSV(await decryptRecords(envelope, password)));
+      setIsUnlocked(true);
+      setPassword('');
+    } catch {
+      setUnlockError('That password did not unlock the records.');
+    } finally {
+      setIsUnlocking(false);
+    }
+  }
 
   const matches = useMemo(
     () => searchRecords(records, query),
@@ -137,12 +158,52 @@ export function App() {
             <Text type="supporting">Title record search</Text>
             <StackItem size="fill" />
             <Text type="supporting" hasTabularNumbers>
-              {isLoading ? 'Loading records…' : `${records.length} records`}
+              {isUnlocked ? `${records.length} records` : 'Locked'}
             </Text>
           </HStack>
         </LayoutHeader>
       }
       content={
+        !isUnlocked ? (
+        <LayoutContent padding={4} label="Unlock title records">
+          <VStack gap={4}>
+            <VStack gap={1}>
+              <Heading level={2}>Enter the password</Heading>
+              <Text color="secondary">
+                The title records are encrypted. They are unlocked in this browser tab only.
+              </Text>
+            </VStack>
+            <HStack gap={2} vAlign="end" wrap="wrap">
+              <StackItem size="fill">
+                <TextInput
+                  type="password"
+                  label="Password"
+                  value={password}
+                  onChange={value => setPassword(value)}
+                  onEnter={unlock}
+                  size="lg"
+                  width="100%"
+                  hasAutoFocus
+                  isLoading={isLoading || isUnlocking}
+                  isDisabled={Boolean(error)}
+                  disabledMessage={error || undefined}
+                  status={unlockError ? {type: 'error', message: unlockError} : undefined}
+                />
+              </StackItem>
+              <Button
+                label="Unlock"
+                variant="primary"
+                size="lg"
+                onClick={unlock}
+                isDisabled={!password || !envelope || isUnlocking}
+              />
+            </HStack>
+            {error ? (
+              <Banner status="error" title="Records unavailable" description={error} />
+            ) : null}
+          </VStack>
+        </LayoutContent>
+        ) : (
         <LayoutContent padding={4} label="Title records">
           <VStack gap={6}>
             <VStack gap={1}>
@@ -159,7 +220,7 @@ export function App() {
                   value={inputValue}
                   onChange={handleInputChange}
                   onEnter={submitSearch}
-                  placeholder="Example: Georgia College or 2018-220"
+                  placeholder="Example: Smith or 2018-220"
                   hasClear
                   size="lg"
                   width="100%"
@@ -196,7 +257,7 @@ export function App() {
             {!query && !error ? (
               <EmptyState
                 title="Search the title file"
-                description="Enter a name or another record detail to check the 195 published records."
+                description={`Enter a name or another record detail to check the ${records.length} records.`}
                 headingLevel={2}
               />
             ) : null}
@@ -244,6 +305,7 @@ export function App() {
             </Text>
           </VStack>
         </LayoutContent>
+        )
       }
     />
   );

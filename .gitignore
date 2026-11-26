@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+
+# Plain-text records and source invoices never leave this computer.
+# The site uses only the encrypted copy in data/records.enc.
+/examinees_all.csv
+BE-2021wiki/*.pdf
+BE-2021wiki/Midstate Title/
+BE-2021wiki/wiki/
+BE-2021wiki/_work/
+BE-2021wiki/.obsidian/
+BE-2021wiki/tools/ocr
+.claude/
