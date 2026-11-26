@@ -13,7 +13,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Badge} from '@astryxdesign/core/Badge';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
-import {Table, proportional} from '@astryxdesign/core/Table';
+import {Table, proportional, useTableSortable} from '@astryxdesign/core/Table';
 import {useAnnounce} from '@astryxdesign/core/hooks';
 import dataUrl from '../data/records.enc?url';
 import {decryptRecords} from './decrypt.js';
@@ -27,23 +27,27 @@ import {
 const columns = [
   {
     key: 'name',
+    sortable: true,
     header: 'Name',
     width: proportional(2),
     renderCell: record => <Text weight="semibold">{record.name}</Text>,
   },
   {
     key: 'address',
+    sortable: true,
     header: 'Address',
     width: proportional(3),
     renderCell: record => <Text>{record.address || '—'}</Text>,
   },
   {
     key: 'county',
+    sortable: true,
     header: 'County',
     width: proportional(1),
   },
   {
     key: 'invoice_number',
+    sortable: true,
     header: 'Invoice',
     width: proportional(1),
     renderCell: record => (
@@ -54,6 +58,7 @@ const columns = [
   },
   {
     key: 'date',
+    sortable: true,
     header: 'Date',
     width: proportional(1),
     renderCell: record => (
@@ -61,6 +66,32 @@ const columns = [
     ),
   },
 ];
+
+// Dates sort by calendar, invoice numbers by year then number; blanks go last.
+function sortKey(record, key) {
+  const value = record[key] || '';
+  if (key === 'date') {
+    const [m, d, y] = value.split('/').map(Number);
+    return y ? y * 10000 + m * 100 + d : null;
+  }
+  if (key === 'invoice_number') {
+    const match = value.match(/^(\d{4})-(\d+)/);
+    return match ? Number(match[1]) * 100000 + Number(match[2]) : null;
+  }
+  return value.trim() ? value.toLocaleLowerCase() : null;
+}
+
+function sortRecords(records, sort) {
+  if (!sort.length) return records;
+  const [{sortKey: key, direction}] = sort;
+  const sign = direction === 'ascending' ? 1 : -1;
+  return [...records].sort((a, b) => {
+    const x = sortKey(a, key);
+    const y = sortKey(b, key);
+    if (x === null || y === null) return (x === null) - (y === null);
+    return (x < y ? -1 : x > y ? 1 : 0) * sign;
+  });
+}
 
 export function App() {
   const initialQuery = new URLSearchParams(window.location.search).get('q') || '';
@@ -74,6 +105,12 @@ export function App() {
   const [password, setPassword] = useState('');
   const [isUnlocking, setIsUnlocking] = useState(false);
   const [unlockError, setUnlockError] = useState('');
+  const [sort, setSort] = useState([]);
+  const sortable = useTableSortable({
+    sort,
+    onSortChange: setSort,
+    allowUnsortedState: true,
+  });
   const announce = useAnnounce();
 
   useEffect(() => {
@@ -112,6 +149,7 @@ export function App() {
     () => searchRecords(records, query),
     [records, query],
   );
+  const sortedMatches = useMemo(() => sortRecords(matches, sort), [matches, sort]);
   const exactMatch = useMemo(
     () => hasExactName(records, query),
     [records, query],
@@ -272,7 +310,8 @@ export function App() {
                 {matches.length ? (
                   <VStack gap={3}>
                     <Table
-                      data={matches}
+                      data={sortedMatches}
+                      plugins={{sortable}}
                       columns={columns}
                       idKey="id"
                       density="compact"
